@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Slot Timer">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#191b1d">
+<title>Slot Car Timer</title>
+<style>
+:root{
+  --asphalt:#191b1d; --kerb:#25282b; --line:#3d4246; --paint:#f3f1ea; --dim:#a9aeb1;
+  --go:#2fd06f; --stop:#ff3b2f;
+  --c0:#ffc700; --i0:#14130d; --c1:#1557ff; --i1:#fff;
+}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:var(--asphalt);color:var(--paint);
+  font-family:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;
+  font-size:18px;font-weight:500;line-height:1.35;font-variant-numeric:tabular-nums;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:6px;min-height:48px;padding:8px 18px;background:var(--kerb);font-weight:700;white-space:nowrap}
+button:active{filter:brightness(1.25)}
+button:disabled{opacity:.4}
+:focus-visible{outline:3px solid var(--paint);outline-offset:2px}
+.primary{background:var(--paint);color:var(--asphalt)}
+.go{background:var(--go);color:#06210f}
+.view{position:fixed;inset:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+
+/* camera picture, positioned over whichever slot is active */
+#stage{position:fixed;z-index:3;background:#000;overflow:hidden}
+#stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+body.setup #overlay{touch-action:none}
+body.race #stage{pointer-events:none;border-radius:4px}
+
+/* race */
+#race{display:grid;grid-template-rows:auto 1fr auto}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 20px}
+#clock{font-size:clamp(38px,7vw,76px);font-weight:800;line-height:1}
+#goal{color:var(--dim);font-size:20px;text-align:right}
+.lights{display:flex;gap:10px}
+.lights i{width:clamp(26px,4.6vw,52px);aspect-ratio:1;border-radius:50%;background:#2b1715;box-shadow:inset 0 0 0 3px #0c0d0e}
+.lights i.on{background:var(--stop);box-shadow:0 0 26px #ff3b2f99}
+.lights.green i{background:var(--go);box-shadow:0 0 26px #2fd06f99}
+.lanes{display:grid;grid-template-columns:1fr 1fr;gap:4px;min-height:0}
+.lane{container-type:size;position:relative;overflow:hidden;display:grid;grid-template-rows:auto 1fr auto auto;padding:14px 20px}
+#lane0{background:var(--c0);color:var(--i0)} #lane1{background:var(--c1);color:var(--i1)}
+.lane::after{content:"";position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.lane.hit::after{animation:hit .45s ease-out}
+@keyframes hit{from{opacity:.75}to{opacity:0}}
+.who{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-weight:800;font-size:clamp(24px,7cqw,42px);line-height:1.1}
+.who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.who span{font-size:.62em;white-space:nowrap}
+.count{display:flex;align-items:center;justify-content:center;gap:10px;min-height:0}
+.count strong{font-size:min(56cqw,52cqh);line-height:.85;font-weight:800;letter-spacing:-.03em}
+.count button{background:transparent;border:2px solid currentColor;width:52px;padding:0;font-size:26px;flex:none;opacity:.75}
+.times{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.times div{border-top:3px solid currentColor;padding-top:4px}
+.times small{display:block;font-size:18px;font-weight:600}
+.times em{font-style:normal;font-weight:800;font-size:clamp(30px,12cqw,68px);line-height:1}
+.laps{display:flex;gap:16px;overflow-x:auto;height:34px;margin-top:8px;font-size:19px;font-weight:600;white-space:nowrap;align-items:center}
+.laps .best{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px;font-weight:800}
+.bar{display:flex;align-items:center;gap:12px;padding:10px 20px;min-height:96px}
+.bar button{min-height:60px;font-size:22px}
+#start{min-width:170px}
+#slotRace{width:136px;height:76px;flex:none}
+#msg{flex:1;font-size:21px;font-weight:600;min-width:0}
+
+/* setup */
+#setup{display:grid;grid-template-columns:1fr minmax(330px,390px)}
+#slotSetup{position:relative;min-height:0;margin:12px}
+.empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px;background:var(--kerb);border-radius:6px}
+.empty h1{font-size:44px;font-weight:800;line-height:1.05}
+.empty p{max-width:32em;color:var(--dim)}
+.empty button{font-size:21px;min-width:240px}
+#err{color:#ffb3ad}
+.panel{overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--kerb);padding:18px 20px 28px}
+.panel button{background:var(--line)} .panel button.primary{background:var(--paint)}
+.panel section{padding-bottom:20px;margin-bottom:18px;border-bottom:2px solid var(--line)}
+.panel h2{font-size:24px;font-weight:800;margin-bottom:6px}
+.panel p{color:var(--dim);margin-bottom:12px}
+.row{display:flex;gap:10px;align-items:center;margin-top:10px}
+.row>button{flex:1;padding:8px 10px}
+.field{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}
+.field input,.field select{background:var(--asphalt);border:2px solid var(--line);border-radius:6px;min-height:46px;padding:4px 10px;width:175px;-webkit-user-select:text;user-select:text}
+input[type=range]{width:100%;accent-color:var(--paint);min-height:40px}
+.meter{margin-top:12px}
+.meter header{display:flex;justify-content:space-between;font-weight:700}
+.track{position:relative;height:24px;background:var(--asphalt);border-radius:4px;overflow:hidden;margin-top:4px}
+.track i{position:absolute;inset:0;transform-origin:left;transform:scaleX(0)}
+.track u,.track s{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:var(--paint)}
+.track s{background:var(--stop)}
+.sw{display:flex;gap:6px;margin-top:10px}
+.sw button{flex:1;min-width:0;padding:0;min-height:44px;border:3px solid transparent}
+.sw button[aria-pressed=true]{border-color:var(--paint);box-shadow:inset 0 0 0 3px var(--kerb)}
+@media (orientation:portrait){
+  #setup{grid-template-columns:1fr;grid-template-rows:44% 1fr}
+  .bar{flex-wrap:wrap} #msg{order:-1;flex-basis:100%}
+}
+@media (max-width:700px){
+  .top{flex-wrap:wrap;padding:8px 12px} #goal{font-size:16px} .bar{padding:8px 12px;gap:8px} .bar button{font-size:18px;min-width:0!important;padding:8px 12px}
+  .lane{padding:10px 12px} .count button{width:44px;min-height:44px} #slotRace{width:92px;height:52px} .empty h1{font-size:32px}
+}
+@media (prefers-reduced-motion:reduce){.lane.hit::after{animation-duration:.01s}}
+</style>
+</head>
+<body class="setup">
+
+<main id="race" class="view" hidden>
+  <div class="top">
+    <div id="clock">0:00.0</div>
+    <div class="lights" id="lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <div id="goal"></div>
+  </div>
+  <div class="lanes" id="lanes"></div>
+  <div class="bar">
+    <button id="start" class="go">Start race</button>
+    <button id="end" hidden>End race</button>
+    <div id="msg" role="status"></div>
+    <button id="toSetup">Setup</button>
+    <div id="slotRace"></div>
+  </div>
+</main>
+
+<main id="setup" class="view">
+  <div id="slotSetup">
+    <div class="empty" id="empty">
+      <h1>Slot Car Timer</h1>
+      <p>Point the back camera at a straight piece of track. The picture stays on this iPad.</p>
+      <button class="primary" id="camOn">Turn on camera</button>
+      <button id="demoOn">Try it with pretend cars</button>
+      <p id="err" role="alert"></p>
+    </div>
+  </div>
+  <div class="panel">
+    <section>
+      <button class="primary" id="toRace" style="width:100%;font-size:22px;min-height:58px">Go to race screen</button>
+    </section>
+    <section>
+      <h2>1. Place the boxes</h2>
+      <p>Drag one box onto each lane. Tap a box to show its corners, then drag them to fit. Keep the far lane's box on the far side of its slot, so the near car can't cover it.</p>
+      <div class="row"><button id="flip">Use front camera</button><button id="resetBoxes">Reset boxes</button></div>
+    </section>
+    <section>
+      <h2>2. Learn the empty track</h2>
+      <p>Take the cars out of the boxes, then tap. Do this again if the iPad gets bumped.</p>
+      <button id="learn" style="width:100%">Learn empty track</button>
+      <p id="fps" style="margin:10px 0 0"></p>
+    </section>
+    <section>
+      <h2>3. Test each lane</h2>
+      <p>Drive one car at a time. Its bar should jump past the white line, and the other lane's bar should stay below it. The red mark is the highest so far.</p>
+      <div id="meters"></div>
+      <div class="field" style="display:block"><label for="sens">Sensitivity</label><input type="range" id="sens" min="1" max="10" step="1"></div>
+      <button id="resetTest" style="width:100%">Reset test counts</button>
+    </section>
+    <section>
+      <h2>Race</h2>
+      <div class="field"><label for="mode">Race type</label><select id="mode"><option value="laps">First to laps</option><option value="time">Timed race</option><option value="free">Practice</option></select></div>
+      <div class="field" id="fLaps"><label for="laps">Laps</label><input id="laps" type="number" inputmode="numeric" min="1" max="999"></div>
+      <div class="field" id="fMins"><label for="mins">Minutes</label><input id="mins" type="number" inputmode="decimal" min="0.5" max="120" step="0.5"></div>
+      <div class="field"><label for="first">Cars start</label><select id="first"><option value="start">Before the boxes</option><option value="complete">After the boxes</option></select></div>
+      <div class="field"><label for="minLap">Shortest real lap (seconds)</label><input id="minLap" type="number" inputmode="decimal" min="0.5" max="30" step="0.5" style="width:100px"></div>
+      <div class="field"><label for="sound">Sound</label><select id="sound"><option value="1">On</option><option value="0">Off</option></select></div>
+    </section>
+    <section>
+      <h2>Drivers</h2>
+      <div id="drivers"></div>
+    </section>
+    <section style="border:0;margin:0;padding:0">
+      <h2>Track record</h2>
+      <p id="record"></p>
+      <button id="clearRecord" style="width:100%">Clear track record</button>
+    </section>
+  </div>
+</main>
+
+<div id="stage" hidden>
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="demo" width="1280" height="720" hidden></canvas>
+  <canvas id="overlay"></canvas>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const now = () => performance.now();
+const clamp = (v,a,b) => Math.min(b, Math.max(a, v));
+
+/* ---------- settings ---------- */
+const COLORS = [['Yellow','#ffc700','#14130d'],['Blue','#1557ff','#ffffff'],['Red','#cf2030','#ffffff'],['Green','#00793c','#ffffff'],['Orange','#ff7a00','#14130d'],['White','#f3f1ea','#14130d']];
+const KEY = 'slot-car-timer-v1';
+const S = {names:['Lane 1','Lane 2'],colors:[0,1],mode:'laps',laps:10,mins:3,first:'start',minLap:1.5,sens:7,sound:'1',facing:'environment',boxes:{},record:null};
+try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+
+// Box corners in 0..1 picture coordinates: top-left, top-right, bottom-right, bottom-left.
+const defaultBoxes = () => [
+  [[.45,.66],[.55,.66],[.56,.74],[.44,.74]],
+  [[.455,.41],[.545,.41],[.55,.47],[.45,.47]]
+];
+
+/* ---------- lanes ---------- */
+const GX = 24, GY = 8, N = GX*GY;
+const lanes = [0,1].map(i => ({
+  i, bg:new Float32Array(N*3), acc:new Float32Array(N*3), cover:0, prev:0, peak:0, occ:false, occSince:0, lastTest:-1e9, tests:0,
+  marks:[], jump:false, done:false
+}));
+let state = 'idle', view = 'setup';
+let goTs = 0, pausedMs = 0, pauseTs = 0, endT = null, lightTimers = [];
+
+/* ---------- camera ---------- */
+const video = $('video'), demoCv = $('demo'), overlay = $('overlay'), stage = $('stage');
+let source = null, stream = null, learnLeft = 0, learnTotal = 24, learned = false, fps = 0, wake = null, sourceToken = 0;
+
+const srcSize = () => source === demoCv ? [1280,720] : [video.videoWidth || 16, video.videoHeight || 9];
+const boxKey = () => { const [w,h] = srcSize(); return (source === demoCv ? 'demo' : S.facing) + (w >= h ? '-wide' : '-tall'); };
+const boxes = () => S.boxes[boxKey()] || (S.boxes[boxKey()] = defaultBoxes());
+
+function stopCamera(){
+  sourceToken++;
+  if (stream) stream.getTracks().forEach(t => { t.onended = null; t.stop(); });
+  stream = null; source = null; learned = false; learnLeft = 0;
+}
+function cameraFailed(text){
+  stopCamera(); $('err').textContent = text; $('empty').hidden = false; stage.hidden = true;
+  if (state === 'racing') togglePause();
+  show('setup');
+}
+async function startCamera(){
+  unlockAudio(); $('err').textContent = '';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+    return cameraFailed('The camera only works when this page is opened from a web address that starts with https.');
+  stopCamera();
+  const token = sourceToken;
+  const base = {facingMode:{ideal:S.facing}, width:{ideal:1280}, height:{ideal:720}};
+  let got = null;
+  try {
+    try { got = await navigator.mediaDevices.getUserMedia({audio:false, video:{...base, frameRate:{ideal:60, min:50}}}); }
+    catch (e) {
+      if (e.name === 'NotAllowedError') throw e;
+      got = await navigator.mediaDevices.getUserMedia({audio:false, video:{...base, frameRate:{ideal:60}}});
+    }
+    if (token !== sourceToken) return got.getTracks().forEach(t => t.stop());
+    stream = got;
+    stream.getVideoTracks()[0].onended = () => cameraFailed('The camera stopped. Turn it on again to keep timing.');
+    video.srcObject = stream;
+    await video.play();
+  } catch (e) {
+    if (token !== sourceToken) return;
+    return cameraFailed(e.name === 'NotAllowedError'
+      ? 'Camera access is blocked. Allow the camera for this page in Safari\'s website settings, then try again.'
+      : 'The camera could not start. Close other apps that use it, then try again.');
+  }
+  video.hidden = false; demoCv.hidden = true;
+  begin(video);
+}
+function startDemo(){
+  unlockAudio(); stopCamera();
+  video.hidden = true; demoCv.hidden = false; demo.reset(); demo.draw(now());
+  begin(demoCv);
+}
+function begin(src){
+  source = src; const token = ++sourceToken;
+  $('empty').hidden = true; stage.hidden = false; $('err').textContent = '';
+  layout(); keepAwake();
+  setTimeout(() => { if (token === sourceToken) learn(); }, src === video ? 1200 : 100); // let exposure settle
+  let last = 0;
+  const frame = (t, meta) => {
+    if (token !== sourceToken) return;
+    if (src === demoCv) demo.draw(t);
+    const ts = meta && meta.captureTime ? meta.captureTime : t;
+    if (ts > last) {
+      if (last) fps = fps ? fps*.95 + .05*1000/(ts-last) : 1000/(ts-last);
+      last = ts; analyse(ts);
+    }
+    next();
+  };
+  const next = () => src === video && video.requestVideoFrameCallback ? video.requestVideoFrameCallback(frame) : requestAnimationFrame(frame);
+  fps = 0; next();
+}
+async function keepAwake(){ try { wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (state === 'racing') togglePause(); if (state === 'lights') cancelLights(); }
+  else if (source) { keepAwake(); if (source === video) video.play().catch(() => {}); }
+});
+video.addEventListener('resize', () => { if (source === video) { layout(); learn(); } });
+
+/* ---------- car detection ----------
+   Each box is sampled on a 24x8 grid and compared with the learned empty track.
+   A coarse 16x9 copy of the whole picture measures overall brightness, so
+   auto-exposure and room light changes do not look like cars. */
+const CW = 96, CH = 48, RW = 16, RH = 9;
+const work = document.createElement('canvas'); work.width = CW; work.height = CH*2 + RH;
+const wx = work.getContext('2d', {willReadFrequently:true});
+const refBg = new Float32Array(RW*RH), refAcc = new Float32Array(RW*RH), refNow = new Float32Array(RW*RH);
+const cur = new Float32Array(N*3);
+let lastTs = 0;
+
+const onLevel = () => .55 - .03*S.sens;
+const pixLevel = () => 64 - 5*S.sens;
+
+function learn(){
+  if (!source) return;
+  learned = false; learnLeft = learnTotal; refAcc.fill(0);
+  lanes.forEach(l => { l.acc.fill(0); l.occ = false; l.cover = l.prev = l.peak = 0; });
+}
+function analyse(ts){
+  const [w,h] = srcSize(), bx = boxes();
+  if (w < 20) return;
+  const crops = bx.map((q,i) => {
+    const xs = q.map(p => p[0]), ys = q.map(p => p[1]);
+    const x0 = clamp(Math.min(...xs),0,.99), y0 = clamp(Math.min(...ys),0,.99);
+    const x1 = clamp(Math.max(...xs),x0+.005,1), y1 = clamp(Math.max(...ys),y0+.005,1);
+    wx.drawImage(source, x0*w, y0*h, (x1-x0)*w, (y1-y0)*h, 0, i*CH, CW, CH);
+    return [x0,y0,x1-x0,y1-y0];
+  });
+  wx.drawImage(source, 0, 0, w, h, 0, CH*2, RW, RH);
+  const px = wx.getImageData(0,0,CW,CH*2+RH).data;
+
+  for (let y=0,k=0; y<RH; y++) for (let x=0; x<RW; x++,k++) {
+    const o = ((CH*2+y)*CW+x)*4; refNow[k] = px[o]*.3 + px[o+1]*.59 + px[o+2]*.11;
+  }
+  const learning = learnLeft > 0;
+  if (!learning && !learned) return;
+  let gain = 1;
+  if (learning) for (let k=0;k<refAcc.length;k++) refAcc[k] += refNow[k];
+  else {
+    const r = []; for (let k=0;k<refBg.length;k++) if (refBg[k]>12 && refNow[k]>4) r.push(refBg[k]/refNow[k]);
+    if (r.length > 20) { r.sort((a,b)=>a-b); gain = clamp(r[r.length>>1], .4, 2.5); }
+  }
+  const dt = ts - lastTs, pix = pixLevel(), on = onLevel();
+  lanes.forEach((l,i) => {
+    const q = bx[i], c = crops[i]; let changed = 0;
+    for (let gy=0,k=0; gy<GY; gy++) for (let gx=0; gx<GX; gx++,k++) {
+      const u=(gx+.5)/GX, v=(gy+.5)/GY;
+      const X=(q[0][0]*(1-u)+q[1][0]*u)*(1-v)+(q[3][0]*(1-u)+q[2][0]*u)*v;
+      const Y=(q[0][1]*(1-u)+q[1][1]*u)*(1-v)+(q[3][1]*(1-u)+q[2][1]*u)*v;
+      const cx=clamp((X-c[0])/c[2]*CW|0,0,CW-1), cy=clamp((Y-c[1])/c[3]*CH|0,0,CH-1);
+      const o=((i*CH+cy)*CW+cx)*4, b=k*3;
+      const R=cur[b]=px[o]*gain, G=cur[b+1]=px[o+1]*gain, B=cur[b+2]=px[o+2]*gain;
+      if (learning) { l.acc[b]+=R; l.acc[b+1]+=G; l.acc[b+2]+=B; }
+      else if (Math.max(Math.abs(R-l.bg[b]),Math.abs(G-l.bg[b+1]),Math.abs(B-l.bg[b+2])) > pix) changed++;
+    }
+    if (learning) return;
+    l.prev = l.cover; l.cover = changed/N; l.peak = Math.max(l.peak, l.cover);
+    if (!l.occ && l.cover < .1) { // follow slow light changes while the box is empty
+      const a = 1-Math.exp(-dt/2000); for (let b=0;b<l.bg.length;b++) l.bg[b] += (cur[b]-l.bg[b])*a;
+    }
+    if (!l.occ && l.cover >= on) {
+      l.occ = true; l.occSince = ts;
+      // estimate when, between the two frames, the car reached the trigger level
+      const f = dt < 100 ? clamp((on-l.prev)/(l.cover-l.prev),0,1) : 1;
+      crossed(l, ts-dt*(1-f));
+    } else if (l.occ && l.cover < on*.5) l.occ = false;
+  });
+  lastTs = ts;
+  if (learning && --learnLeft === 0) {
+    for (let k=0;k<refBg.length;k++) refBg[k]=refAcc[k]/learnTotal;
+    lanes.forEach(l => { for (let b=0;b<l.bg.length;b++) l.bg[b]=l.acc[b]/learnTotal; });
+    learned = true;
+  }
+}
+
+/* ---------- race ---------- */
+const raceT = ts => Math.max(0, ts - goTs - pausedMs);
+const clockT = () => endT != null ? endT : state === 'paused' ? raceT(pauseTs) : state === 'racing' ? raceT(now()) : 0;
+const lapCount = l => Math.max(0, l.marks.length-1);
+const lapList = l => l.marks.slice(1).map((m,i) => ({t:m.t-l.marks[i].t, hand:!!(m.hand||l.marks[i].hand)}));
+const bestLap = l => lapList(l).reduce((b,x) => !x.hand && x.t < b ? x.t : b, Infinity);
+
+function crossed(l, ts){
+  if (view === 'setup') {
+    if (ts-l.lastTest >= S.minLap*1000) { l.lastTest = ts; l.tests++; beep(l.i); }
+    return;
+  }
+  if (state === 'lights') { l.jump = true; beep(l.i); draw(); return; }
+  if (state !== 'racing' || l.done) return;
+  const t = raceT(ts);
+  if (!l.marks.length) { l.marks.push({t}); beep(l.i); draw(); return; }
+  if (t-l.marks[l.marks.length-1].t < S.minLap*1000) return;
+  const before = bestLap(l);
+  l.marks.push({t});
+  const lap = lapList(l).pop();
+  if (!lap.hand && source !== demoCv && (!S.record || lap.t < S.record.t)) { S.record = {t:lap.t, name:S.names[l.i]}; save(); say('New track record: '+S.names[l.i]+', '+fmt(lap.t)+' s'); }
+  beep(l.i, !lap.hand && lap.t < before && lapCount(l) > 1);
+  flash(l); judge(); draw();
+}
+function judge(){
+  if (S.mode === 'laps') {
+    lanes.forEach(l => l.done = lapCount(l) >= S.laps);
+    const all = lanes.every(l => l.done);
+    if (all && state === 'racing') finish(Math.max(...lanes.map(l => l.marks[l.marks.length-1].t)));
+    else if (!all && state === 'finished' && !endedByHand) { state = 'racing'; endT = null; }
+  }
+}
+let endedByHand = false;
+function finish(t){ endT = t; state = 'finished'; tone(880,.15); tone(1175,.4,.17); draw(); }
+
+function ahead(){ // lane in front, or null for a tie
+  const [a,b] = lanes, d = lapCount(a)-lapCount(b);
+  if (d) return d > 0 ? a : b;
+  if (!lapCount(a)) return null;
+  const x = a.marks[a.marks.length-1].t, y = b.marks[b.marks.length-1].t;
+  return x === y ? null : x < y ? a : b;
+}
+function addLap(l){
+  const m = l.marks, t = clockT();
+  if (!m.length) m.push({t:0,hand:true});
+  const laps = lapList(l).map(x => x.t);
+  const rest = laps.slice(0,-1).sort((a,b)=>a-b), mid = rest[rest.length>>1];
+  // a missed crossing shows up as one very long lap: split it. Otherwise count one now.
+  if (mid && laps[laps.length-1] > 1.6*mid) m.splice(m.length-1,0,{t:(m[m.length-1].t+m[m.length-2].t)/2,hand:true});
+  else m.push({t:Math.max(t,m[m.length-1].t),hand:true});
+  judge(); draw();
+}
+function dropLap(l){ if (lapCount(l)) { l.marks.pop(); judge(); draw(); } }
+
+function startRace(){
+  unlockAudio();
+  if (!source) { say('Turn on the camera in Setup first.'); return; }
+  if (!learned) { say('Still learning the empty track. Try again in a second.'); return; }
+  lanes.forEach(l => { l.marks = []; l.jump = l.done = false; });
+  endT = null; pausedMs = 0; endedByHand = false; state = 'lights'; say('');
+  if (source === demoCv) demo.reset();
+  const L = $('lights'); L.className = 'lights'; [...L.children].forEach(x => x.className = '');
+  for (let i=0;i<5;i++) lightTimers.push(setTimeout(() => { L.children[i].className='on'; tone(440,.12); }, 700*(i+1)));
+  lightTimers.push(setTimeout(go, 3500+500+Math.random()*1500));
+  draw();
+}
+function go(){
+  lightTimers = []; goTs = now(); state = 'racing';
+  // A car already on its box, or placed past it, is timed from the green light.
+  lanes.forEach(l => { if (l.occ || l.jump || S.first === 'complete') l.marks = [{t:0}]; });
+  const L = $('lights'); L.className = 'lights green'; tone(880,.6);
+  setTimeout(() => { L.className='lights'; [...L.children].forEach(x=>x.className=''); }, 1500);
+  draw();
+}
+function cancelLights(){
+  lightTimers.forEach(clearTimeout); lightTimers = []; state = 'idle';
+  [...$('lights').children].forEach(x => x.className=''); draw();
+}
+function togglePause(){
+  if (state === 'racing') { pauseTs = now(); state = 'paused'; }
+  else if (state === 'paused') { pausedMs += now()-pauseTs; state = 'racing'; }
+  draw();
+}
+$('start').onclick = () => {
+  if (state === 'lights') cancelLights();
+  else if (state === 'racing' || state === 'paused') togglePause();
+  else startRace();
+};
+$('end').onclick = () => { const t = clockT(); endedByHand = true; finish(t); };
+
+/* ---------- sound ---------- */
+let ac = null;
+function unlockAudio(){ try { ac = ac || new (window.AudioContext||window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); } catch (e) {} }
+function tone(f, d=.1, delay=0){
+  if (!ac || S.sound !== '1') return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime+delay;
+  o.type='square'; o.frequency.value=f; g.gain.setValueAtTime(.12,t); g.gain.exponentialRampToValueAtTime(.001,t+d);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t+d);
+}
+const beep = (i, best) => { const f = i ? 520 : 700; tone(f,.09); if (best) { tone(f*1.25,.09,.1); tone(f*1.5,.18,.2); } };
+
+/* ---------- drawing the screen ---------- */
+const fmt = ms => (ms/1000).toFixed(2);
+const fmtClock = ms => Math.floor(ms/60000)+':'+(Math.floor(ms/100)%600/10).toFixed(1).padStart(4,'0');
+let sayText = '', sayUntil = 0;
+function say(t){ sayText = t; sayUntil = now()+5000; }
+
+$('lanes').innerHTML = [0,1].map(i => `<div class="lane" id="lane${i}"><div class="who"><b></b><span></span></div>
+<div class="count"><button data-d="-1" aria-label="Remove a lap">−</button><strong>0</strong><button data-d="1" aria-label="Add a lap">+</button></div>
+<div class="times"><div><small>Last lap</small><em>–</em></div><div><small>Best lap</small><em>–</em></div></div><div class="laps"></div></div>`).join('');
+$('meters').innerHTML = [0,1].map(i => `<div class="meter"><header><span></span><span></span></header><div class="track"><i style="background:var(--c${i})"></i><u></u><s></s></div></div>`).join('');
+$('drivers').innerHTML = [0,1].map(i => `<div style="margin-bottom:18px"><div class="field"><label for="name${i}">Lane ${i+1} name</label><input id="name${i}" maxlength="14" autocomplete="off"></div><div class="sw" data-lane="${i}">${COLORS.map((c,k)=>`<button data-c="${k}" style="background:${c[1]}" aria-label="${c[0]}"></button>`).join('')}</div></div>`).join('');
+
+function flash(l){ const e = $('lane'+l.i); e.classList.remove('hit'); void e.offsetWidth; e.classList.add('hit'); }
+
+function draw(){
+  const lead = ahead(), active = state !== 'idle' && state !== 'lights';
+  lanes.forEach((l,i) => {
+    const e = $('lane'+i), n = lapCount(l), laps = lapList(l), best = bestLap(l), o = lanes[1-i];
+    e.querySelector('.who b').textContent = S.names[i];
+    let tag = '';
+    if (l.jump && n < 1) tag = 'Jump start!';
+    else if (active && lead === l) tag = state === 'finished' && S.mode !== 'free' ? 'Winner' : l.done ? 'Finished' : 'Leading';
+    else if (active && lead === o) {
+      const d = lapCount(o)-n; tag = d ? '+'+d+(d>1?' laps':' lap') : '+'+fmt(l.marks[n].t-o.marks[n].t)+' s';
+    }
+    e.querySelector('.who span').textContent = tag;
+    e.querySelector('strong').textContent = n;
+    const em = e.querySelectorAll('em');
+    em[0].textContent = n ? fmt(laps[n-1].t) : '–';
+    em[1].textContent = isFinite(best) ? fmt(best) : '–';
+    const box = e.querySelector('.laps');
+    box.innerHTML = laps.map((x,k) => `<span class="${!x.hand && x.t===best?'best':''}">${k+1}: ${fmt(x.t)}${x.hand?'*':''}</span>`).reverse().join('');
+    e.querySelectorAll('.count button').forEach(b => b.style.visibility = active ? '' : 'hidden');
+  });
+  $('start').textContent = {idle:'Start race',lights:'Cancel',racing:'Pause',paused:'Resume',finished:'New race'}[state];
+  $('start').className = state === 'racing' || state === 'lights' ? 'primary' : 'go';
+  $('end').hidden = state !== 'racing' && state !== 'paused';
+  $('toSetup').disabled = state === 'lights' || state === 'racing' || state === 'paused';
+  $('goal').textContent = S.mode === 'laps' ? 'First to '+S.laps+(S.laps===1?' lap':' laps') : S.mode === 'time' ? S.mins+' minute race' : 'Practice';
+}
+function status(){
+  if (now() < sayUntil && sayText) return sayText;
+  if (!source) return 'Camera is off. Turn it on in Setup.';
+  const stuck = lanes.find(l => l.occ && lastTs-l.occSince > 3000);
+  if (stuck && state !== 'lights') return S.names[stuck.i]+': something is on the box. If the track is clear, learn it again in Setup.';
+  if (state === 'paused') return 'Paused';
+  if (state === 'finished') {
+    const w = ahead(); return S.mode === 'free' ? 'Practice over' : w ? S.names[w.i]+' wins!' : 'It\'s a tie!';
+  }
+  if (state === 'idle') return S.record ? 'Track record: '+S.record.name+', '+fmt(S.record.t)+' s' : 'Put the cars at the start.';
+  return '';
+}
+function tick(){
+  requestAnimationFrame(tick);
+  if (view === 'race') {
+    if (S.mode === 'time' && state === 'racing' && raceT(now()) >= S.mins*60000) finish(S.mins*60000);
+    const t = clockT(), c = S.mode === 'time' ? Math.max(0,S.mins*60000-t) : t;
+    setText($('clock'), fmtClock(c)); setText($('msg'), status());
+  } else {
+    document.querySelectorAll('.meter').forEach((m,i) => {
+      const l = lanes[i], t = m.lastElementChild.children, h = m.firstElementChild.children;
+      setText(h[0], S.names[i]); setText(h[1], l.tests+(l.tests===1?' pass':' passes'));
+      t[0].style.transform = `scaleX(${l.cover})`; t[1].style.left = onLevel()*100+'%'; t[2].style.left = l.peak*100+'%';
+    });
+    setText($('fps'), !source ? '' : !learned ? 'Learning…' : `Camera speed: ${Math.round(fps)} frames per second.`+(fps < 45 ? ' Brighter light may speed it up.' : ''));
+  }
+  paintOverlay();
+}
+const setText = (e,t) => { if (e.textContent !== t) e.textContent = t; };
+
+/* ---------- boxes on the picture ---------- */
+let sel = 0, drag = null;
+function layout(){
+  const slot = $(view === 'race' ? 'slotRace' : 'slotSetup').getBoundingClientRect(), [w,h] = srcSize();
+  const k = Math.min(slot.width/w, slot.height/h), W = w*k, H = h*k;
+  Object.assign(stage.style, {width:W+'px',height:H+'px',left:slot.left+(slot.width-W)/2+'px',top:slot.top+(slot.height-H)/2+'px'});
+  const d = Math.min(2, devicePixelRatio||1); overlay.width = W*d; overlay.height = H*d;
+}
+addEventListener('resize', layout);
+const handles = q => { // grab points sit just outside each corner so fingers don't hide the box
+  const W = stage.clientWidth, H = stage.clientHeight, cx = q.reduce((s,p)=>s+p[0],0)/4*W, cy = q.reduce((s,p)=>s+p[1],0)/4*H;
+  return q.map(p => { const x=p[0]*W, y=p[1]*H, d=Math.hypot(x-cx,y-cy)||1; return [x+(x-cx)/d*24, y+(y-cy)/d*24]; });
+};
+function paintOverlay(){
+  if (!source) return;
+  const g = overlay.getContext('2d'), W = stage.clientWidth, H = stage.clientHeight, d = overlay.width/(W||1);
+  g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,W,H);
+  boxes().forEach((q,i) => {
+    const col = COLORS[S.colors[i]][1];
+    g.beginPath(); q.forEach((p,k) => g[k?'lineTo':'moveTo'](p[0]*W,p[1]*H)); g.closePath();
+    if (lanes[i].occ) { g.fillStyle = col+'aa'; g.fill(); }
+    g.lineWidth = view === 'race' ? 3 : 6; g.strokeStyle = '#000'; g.stroke();
+    g.lineWidth = view === 'race' ? 2 : 3; g.strokeStyle = col; g.stroke();
+    if (view !== 'setup') return;
+    const right = Math.max(q[1][0],q[2][0])*W + 40, my = q.reduce((s,p)=>s+p[1],0)/4*H;
+    g.font = '700 18px "Avenir Next Condensed","Arial Narrow",sans-serif'; g.textBaseline = 'middle';
+    g.lineWidth = 5; g.strokeStyle = '#000'; g.strokeText(S.names[i],right,my); g.fillStyle = '#fff'; g.fillText(S.names[i],right,my);
+    if (i === sel) handles(q).forEach((p,k) => {
+      g.beginPath(); g.moveTo(q[k][0]*W,q[k][1]*H); g.lineTo(p[0],p[1]); g.lineWidth=2; g.strokeStyle=col; g.stroke();
+      g.beginPath(); g.arc(p[0],p[1],10,0,7); g.fillStyle=col; g.fill(); g.strokeStyle='#000'; g.stroke();
+    });
+  });
+}
+overlay.addEventListener('pointerdown', e => {
+  if (view !== 'setup') return;
+  const r = overlay.getBoundingClientRect(), x = e.clientX-r.left, y = e.clientY-r.top, bx = boxes();
+  let corner = -1, near = 28;
+  handles(bx[sel]).forEach((p,k) => { const d = Math.hypot(p[0]-x,p[1]-y); if (d < near) { near = d; corner = k; } });
+  if (corner < 0) {
+    let hit = -1, best = 90;
+    bx.forEach((q,i) => { const d = Math.hypot(q.reduce((s,p)=>s+p[0],0)/4*r.width-x, q.reduce((s,p)=>s+p[1],0)/4*r.height-y); if (d < best) { best = d; hit = i; } });
+    if (hit < 0) return; sel = hit;
+  }
+  drag = {corner, x, y, q:bx[sel].map(p=>[...p]), moved:false}; overlay.setPointerCapture(e.pointerId);
+});
+overlay.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const r = overlay.getBoundingClientRect(); let dx = (e.clientX-r.left-drag.x)/r.width, dy = (e.clientY-r.top-drag.y)/r.height;
+  if (Math.hypot(dx*r.width,dy*r.height) > 3) drag.moved = true;
+  if (!drag.moved) return;
+  const q = boxes()[sel];
+  if (drag.corner >= 0) q[drag.corner] = [clamp(drag.q[drag.corner][0]+dx,0,1), clamp(drag.q[drag.corner][1]+dy,0,1)];
+  else {
+    const xs = drag.q.map(p=>p[0]), ys = drag.q.map(p=>p[1]);
+    dx = clamp(dx,-Math.min(...xs),1-Math.max(...xs)); dy = clamp(dy,-Math.min(...ys),1-Math.max(...ys));
+    drag.q.forEach((p,k) => q[k] = [p[0]+dx,p[1]+dy]);
+  }
+});
+const drop = () => { if (drag && drag.moved) { save(); learn(); } drag = null; };
+overlay.addEventListener('pointerup', drop); overlay.addEventListener('pointercancel', drop);
+
+/* ---------- setup controls ---------- */
+function show(v){
+  view = v; document.body.className = v; $('race').hidden = v !== 'race'; $('setup').hidden = v !== 'setup';
+  if (v === 'race' && state === 'finished') state = 'idle', endT = null, lanes.forEach(l => { l.marks=[]; l.done=l.jump=false; });
+  layout(); draw(); syncForm();
+}
+function syncForm(){
+  ['mode','laps','mins','first','minLap','sens','sound'].forEach(k => { if (document.activeElement !== $(k)) $(k).value = S[k]; });
+  $('fLaps').hidden = S.mode !== 'laps'; $('fMins').hidden = S.mode !== 'time';
+  $('flip').textContent = S.facing === 'environment' ? 'Use front camera' : 'Use back camera';
+  $('record').textContent = S.record ? S.record.name+', '+fmt(S.record.t)+' s' : 'No record yet.';
+  [0,1].forEach(i => {
+    if (document.activeElement !== $('name'+i)) $('name'+i).value = S.names[i];
+    const c = COLORS[S.colors[i]]; document.documentElement.style.setProperty('--c'+i,c[1]); document.documentElement.style.setProperty('--i'+i,c[2]);
+    document.querySelectorAll(`.sw[data-lane="${i}"] button`).forEach((b,k) => b.setAttribute('aria-pressed', k === S.colors[i]));
+  });
+}
+['laps','mins','minLap','sens'].forEach(k => $(k).addEventListener(k==='sens'?'input':'change', () => {
+  const e = $(k), v = parseFloat(e.value);
+  if (isFinite(v)) S[k] = clamp(k==='laps' ? Math.round(v) : v, +e.min, +e.max);
+  e.value = S[k]; save(); if (k==='sens') lanes.forEach(l => l.peak = 0); draw();
+}));
+['mode','first','sound'].forEach(k => $(k).addEventListener('change', () => { S[k] = $(k).value; save(); syncForm(); draw(); }));
+[0,1].forEach(i => $('name'+i).addEventListener('change', e => { S.names[i] = e.target.value.trim() || 'Lane '+(i+1); e.target.value = S.names[i]; save(); draw(); }));
+document.querySelectorAll('.sw').forEach(sw => sw.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const i = +sw.dataset.lane, c = +b.dataset.c;
+  if (S.colors[1-i] === c) S.colors[1-i] = S.colors[i];
+  S.colors[i] = c; save(); syncForm();
+}));
+document.querySelectorAll('.count button').forEach(b => b.addEventListener('click', () => { const l = lanes[+b.closest('.lane').id.slice(4)]; +b.dataset.d > 0 ? addLap(l) : dropLap(l); }));
+$('camOn').onclick = startCamera; $('demoOn').onclick = startDemo;
+$('flip').onclick = () => { S.facing = S.facing === 'environment' ? 'user' : 'environment'; save(); syncForm(); startCamera(); };
+$('resetBoxes').onclick = () => { if (!source) return; S.boxes[boxKey()] = defaultBoxes(); save(); learn(); };
+$('learn').onclick = learn;
+$('resetTest').onclick = () => lanes.forEach(l => { l.tests = 0; l.peak = 0; });
+$('clearRecord').onclick = () => { S.record = null; save(); syncForm(); };
+$('toRace').onclick = () => { unlockAudio(); show('race'); };
+$('toSetup').onclick = () => show('setup');
+
+/* ---------- pretend cars ---------- */
+const demo = {
+  cars:[], last:0, truth:[[],[]],
+  reset(){ this.cars = [0,1].map(() => ({d:0, lap:this.newLap()})); this.truth = [[],[]]; },
+  newLap:() => 3900+Math.random()*1100,
+  draw(t){
+    const g = demoCv.getContext('2d'), dt = Math.min(100, t-this.last || 0); this.last = t;
+    const move = view === 'setup' || state === 'racing' || state === 'finished';
+    g.fillStyle='#6d8a57'; g.fillRect(0,0,1280,720);
+    const quad = (a,b,c) => { g.fillStyle=c; g.fillRect(0,a,1280,b-a); };
+    quad(250,560,'#3a3d40'); quad(250,258,'#e9e6dc'); quad(550,560,'#e9e6dc');
+    [325,495].forEach(y => { quad(y-9,y-5,'#a8adb0'); quad(y-2,y+2,'#0c0d0e'); quad(y+5,y+9,'#a8adb0'); });
+    [1,0].forEach(i => { // far lane first, so the near car covers it like the real view
+      const c = this.cars[i];
+      if (move) { c.d += dt; if (c.d >= c.lap) { c.d -= c.lap; this.truth[i].push(c.lap); c.lap = this.newLap(); } }
+      const v = 2.6, x = c.d*v/1000 < 1.3 ? .3+c.d*v/1000 : .3-(c.lap-c.d)*v/1000;
+      const k = i ? .85 : 1, w = 180*k, X = x*1280-w, y = i ? 325 : 495;
+      g.fillStyle='#0007'; g.fillRect(X+6,y+8*k,w,34*k);
+      g.fillStyle=COLORS[S.colors[i]][1]; g.fillRect(X,y-62*k,w,98*k);
+      g.fillStyle='#14161899'; g.fillRect(X,y+4*k,w,32*k); g.fillStyle='#101214'; g.fillRect(X+w*.35,y-52*k,w*.35,40*k);
+    });
+    g.fillStyle = `rgba(0,0,0,${.12+.12*Math.sin(t/900)})`; g.fillRect(0,0,1280,720); // light flicker
+  }
+};
+
+syncForm(); draw(); layout(); tick();
+</script>
+</body>
+</html>
